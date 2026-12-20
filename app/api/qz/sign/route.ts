@@ -1,7 +1,6 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 
 export async function GET(request: NextRequest) {
   try {
@@ -13,31 +12,37 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const keyPath = process.env.QZ_SIGNING_KEY_PATH;
+    // Read encrypted private key directly from environment
+    const encryptedPrivateKey = process.env.QZ_SIGNING_KEY;
 
     const passphrase = process.env.QZ_SIGNING_KEY_PASSPHRASE;
 
-    if (!keyPath) {
-      throw new Error("QZ_SIGNING_KEY_PATH is not configured.");
+    if (!encryptedPrivateKey) {
+      throw new Error("QZ_SIGNING_KEY is not configured.");
     }
 
     if (!passphrase) {
       throw new Error("QZ_SIGNING_KEY_PASSPHRASE is not configured.");
     }
 
-    const privateKeyPath = path.resolve(process.cwd(), keyPath);
+    // Support both actual multiline PEM and escaped newline format
+    const normalizedPrivateKey = encryptedPrivateKey.replace(/\\n/g, "\n").trim();
 
-    const encryptedPrivateKey = fs.readFileSync(
-      privateKeyPath,
-      "utf8"
-    );
+    console.log("QZ key exists:", !!encryptedPrivateKey);
+console.log("QZ key length:", encryptedPrivateKey?.length);
+console.log("QZ key starts correctly:",
+  encryptedPrivateKey?.startsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----")
+);
+console.log("QZ passphrase exists:", !!passphrase);
 
+    // Decrypt the private key using its passphrase
     const privateKey = crypto.createPrivateKey({
-      key: encryptedPrivateKey,
+      key: normalizedPrivateKey,
       format: "pem",
       passphrase,
     });
 
+    // Sign QZ Tray request
     const signature = crypto.sign(
       "RSA-SHA512",
       Buffer.from(toSign, "utf8"),
@@ -51,8 +56,12 @@ export async function GET(request: NextRequest) {
         "Cache-Control": "no-store",
       },
     });
+
   } catch (error) {
-    console.error("QZ signing error:", error);
+    console.error(
+      "QZ signing error:",
+      error instanceof Error ? error.message : "Unknown error"
+    );
 
     return new NextResponse("Signing failed", {
       status: 500,
