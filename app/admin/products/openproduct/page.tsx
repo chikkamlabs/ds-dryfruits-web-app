@@ -32,6 +32,9 @@ import {
 import { getCategories } from '@/lib/categoriesStore';
 import type { Product, Category, ProductStatus } from '@/lib/types';
 
+import { generateBarcodeZpl } from '@/lib/generateBarcodeZpl';
+import { printZPL } from '@/lib/qzPrint';
+
 function OpenProductContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -279,6 +282,45 @@ function OpenProductContent() {
       barcodeRef.current?.focus();
     }, 100);
   };
+
+  const handlePrintBarcode = async () => {
+  if (!product) return;
+
+  setErrorMessage(null);
+  setSuccessMessage(null);
+
+  try {
+    const barcodeValue =
+      barcode.trim() || product.barcode || product.product_id;
+
+    const zpl = generateBarcodeZpl({
+      name: name.trim() || product.name,
+      mrp: mrp || product.mrp,
+      barcode: barcodeValue,
+      copies: printCopies,
+    });
+
+    // Change this to the exact printer name shown by QZ Tray
+    const printerName = 'Zebra ZD230TA';
+
+    await printZPL(printerName, zpl);
+
+    setIsPrintModalOpen(false);
+
+    setSuccessMessage(
+      `${printCopies} barcode label${printCopies > 1 ? 's' : ''} sent to printer.`
+    );
+
+    setTimeout(() => setSuccessMessage(null), 3000);
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Failed to print barcode label.';
+
+    setErrorMessage(message);
+  }
+};
 
   // Update Product
   const handleSave = async (e: React.FormEvent) => {
@@ -946,15 +988,15 @@ function OpenProductContent() {
                 Cancel
               </button>
               <button
-                id="done-print-barcode-btn"
-                ref={donePrintBtnRef}
-                type="button"
-                onClick={() => setIsPrintModalOpen(false)}
-                className="btn-base btn-primary layout-flex-start gap-2"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Done</span>
-              </button>
+  id="done-print-barcode-btn"
+  ref={donePrintBtnRef}
+  type="button"
+  onClick={handlePrintBarcode}
+  className="btn-base btn-primary layout-flex-start gap-2"
+>
+  <CheckCircle2 className="w-4 h-4" />
+  <span>Print</span>
+</button>
             </div>
           </div>
         </div>

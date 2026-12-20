@@ -1,8 +1,16 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { X, Printer } from 'lucide-react';
 import type { GeneratedBill } from '@/lib/generateBill';
+
+import {
+  printThermalReceipt,
+} from '@/lib/qzPrint';
+
+import {
+  generateThermalReceipt,
+} from '@/lib/generateThermalReceipt';
 
 interface BillPreviewProps {
   bill: GeneratedBill | null;
@@ -29,7 +37,39 @@ export default function BillPreview({
   bill,
   onClose,
 }: BillPreviewProps) {
+
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
+
+  const handleThermalPrint = async () => {
+    if (!bill) return;
+
+    setPrinting(true);
+    setPrintError(null);
+
+    try {
+      const printerName =
+        process.env.NEXT_PUBLIC_THERMAL_PRINTER_NAME || 'TVS RP 3230';
+
+      const printData = await generateThermalReceipt(bill);
+
+      await printThermalReceipt(printerName, printData);
+
+      onClose();
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Failed to print thermal receipt.';
+
+      setPrintError(message);
+    } finally {
+      setPrinting(false);
+    }
+  };
   if (!bill) return null;
+
+  
 
   return (
     <div className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4">
@@ -362,25 +402,35 @@ export default function BillPreview({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-border">
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-base btn-secondary px-5 py-2.5"
-          >
-            Close
-          </button>
+        {/* Footer Actions */}
+<div className="px-5 py-4 border-t border-border">
+  {printError && (
+    <p className="mb-3 text-sm text-red-600 text-right">
+      {printError}
+    </p>
+  )}
 
-          <button
-            type="button"
-            disabled
-            className="btn-base btn-primary px-5 py-2.5 opacity-50 cursor-not-allowed flex items-center gap-2"
-            title="Printer integration will be added later"
-          >
-            <Printer className="w-4 h-4" />
-            Print
-          </button>
-        </div>
+  <div className="flex items-center justify-end gap-3">
+    <button
+      type="button"
+      onClick={onClose}
+      className="btn-base btn-secondary px-5 py-2.5"
+    >
+      Close
+    </button>
+
+    <button
+      type="button"
+      onClick={handleThermalPrint}
+      disabled={printing}
+      className="btn-base btn-primary px-5 py-2.5 flex items-center gap-2 disabled:opacity-50"
+    >
+      <Printer className="h-4 w-4" />
+
+      {printing ? 'Printing...' : 'Print'}
+    </button>
+  </div>
+</div>
       </div>
     </div>
   );
