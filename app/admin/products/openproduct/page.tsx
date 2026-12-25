@@ -26,11 +26,13 @@ import BarcodeScannerModal from '@/components/BarcodeScannerModal';
 import BarcodeVisual from '@/components/BarcodeVisual';
 import {
   getProductById,
+  getProducts,
+  getUnits,
   updateProduct,
   deleteProduct,
 } from '@/lib/productsStore';
 import { getCategories } from '@/lib/categoriesStore';
-import type { Product, Category, ProductStatus } from '@/lib/types';
+import type { Product, Category, ProductStatus, Unit } from '@/lib/types';
 
 import { generateBarcodeZpl } from '@/lib/generateBarcodeZpl';
 import { printZPL } from '@/lib/qzPrint';
@@ -43,6 +45,8 @@ function OpenProductContent() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [product, setProduct] = useState<Product | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -57,6 +61,8 @@ function OpenProductContent() {
   const [name, setName] = useState('');
   const [barcode, setBarcode] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [unitId, setUnitId] = useState('');
+  const [coreProductId, setCoreProductId] = useState('');
   const [mrp, setMrp] = useState<string>('0');
   const [discount, setDiscount] = useState<string>('0');
   const [sellingPrice, setSellingPrice] = useState<string>('0');
@@ -70,6 +76,8 @@ function OpenProductContent() {
   const nameRef = useRef<HTMLInputElement | null>(null);
   const categoryRef = useRef<HTMLSelectElement | null>(null);
   const statusRef = useRef<HTMLSelectElement | null>(null);
+  const unitRef = useRef<HTMLSelectElement | null>(null);
+  const coreProductRef = useRef<HTMLSelectElement | null>(null);
   const barcodeRef = useRef<HTMLInputElement | null>(null);
   const mrpRef = useRef<HTMLInputElement | null>(null);
   const discountRef = useRef<HTMLInputElement | null>(null);
@@ -130,6 +138,8 @@ function OpenProductContent() {
     nameRef,
     categoryRef,
     statusRef,
+    unitRef,
+    coreProductRef,
     barcodeRef,
     mrpRef,
     discountRef,
@@ -146,6 +156,8 @@ function OpenProductContent() {
     nameRef,
     categoryRef,
     statusRef,
+    unitRef,
+    coreProductRef,
     barcodeRef,
     mrpRef,
     discountRef,
@@ -193,13 +205,21 @@ function OpenProductContent() {
     setIsLoading(true);
     setErrorMessage(null);
 
-    const [prodRes, catRes] = await Promise.all([
+    const [prodRes, catRes, unitRes, allProdsRes] = await Promise.all([
       getProductById(productIdParam),
       getCategories(),
+      getUnits(),
+      getProducts(),
     ]);
 
     if (catRes.data) {
       setCategories(catRes.data);
+    }
+    if (unitRes.data) {
+      setUnits(unitRes.data);
+    }
+    if (allProdsRes.data) {
+      setAllProducts(allProdsRes.data);
     }
 
     if (prodRes.error || !prodRes.data) {
@@ -210,6 +230,8 @@ function OpenProductContent() {
       setName(p.name || '');
       setBarcode(p.barcode || '');
       setCategoryId(p.category_id || '');
+      setUnitId(p.unit || '');
+      setCoreProductId(p.core_product || '');
       setMrp(String(p.mrp ?? 0));
       setDiscount(String(p.discount ?? 0));
       setSellingPrice(String(p.selling_price ?? 0));
@@ -236,15 +258,23 @@ function OpenProductContent() {
       setIsLoading(true);
       setErrorMessage(null);
 
-      const [prodRes, catRes] = await Promise.all([
+      const [prodRes, catRes, unitRes, allProdsRes] = await Promise.all([
         getProductById(productIdParam),
         getCategories(),
+        getUnits(),
+        getProducts(),
       ]);
 
       if (!isMounted) return;
 
       if (catRes.data) {
         setCategories(catRes.data);
+      }
+      if (unitRes.data) {
+        setUnits(unitRes.data);
+      }
+      if (allProdsRes.data) {
+        setAllProducts(allProdsRes.data);
       }
 
       if (prodRes.error || !prodRes.data) {
@@ -255,6 +285,8 @@ function OpenProductContent() {
         setName(p.name || '');
         setBarcode(p.barcode || '');
         setCategoryId(p.category_id || '');
+        setUnitId(p.unit || '');
+        setCoreProductId(p.core_product || '');
         setMrp(String(p.mrp ?? 0));
         setDiscount(String(p.discount ?? 0));
         setSellingPrice(String(p.selling_price ?? 0));
@@ -355,6 +387,8 @@ function OpenProductContent() {
         name: name.trim(),
         barcode: barcode.trim() || null,
         category_id: categoryId || null,
+        unit: unitId || null,
+        core_product: coreProductId || null,
         mrp: mrpNum,
         discount: parseFloat(discount) || 0,
         selling_price: sellingPriceNum,
@@ -611,6 +645,52 @@ function OpenProductContent() {
                         >
                           <option value="active">Active</option>
                           <option value="inactive">Inactive</option>
+                        </select>
+                      </div>
+
+                      {/* Unit Selection */}
+                      <div className="form-group">
+                        <label htmlFor="edit-product-unit" className="form-label">
+                          Unit
+                        </label>
+                        <select
+                          id="edit-product-unit"
+                          ref={unitRef}
+                          value={unitId}
+                          onChange={(e) => setUnitId(e.target.value)}
+                          onKeyDown={(e) => handleFieldKeyDown(e, unitRef)}
+                          className="select-base w-full"
+                        >
+                          <option value="">-- No Unit --</option>
+                          {units.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Core Product Selection */}
+                      <div className="form-group">
+                        <label htmlFor="edit-product-core-product" className="form-label">
+                          Core Product
+                        </label>
+                        <select
+                          id="edit-product-core-product"
+                          ref={coreProductRef}
+                          value={coreProductId}
+                          onChange={(e) => setCoreProductId(e.target.value)}
+                          onKeyDown={(e) => handleFieldKeyDown(e, coreProductRef)}
+                          className="select-base w-full"
+                        >
+                          <option value="">-- None --</option>
+                          {allProducts
+                            .filter((pItem) => pItem.id !== product.id)
+                            .map((pItem) => (
+                              <option key={pItem.id} value={pItem.id}>
+                                {pItem.name} ({pItem.product_id})
+                              </option>
+                            ))}
                         </select>
                       </div>
 

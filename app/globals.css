@@ -754,6 +754,11 @@ html, body {
   flex-direction: column;
 }
 
+.modal-container-wide {
+  max-width: min(96vw, 82rem);
+  max-height: 92vh;
+}
+
 .modal-header {
   padding: var(--space-4) var(--space-6);
   border-bottom: 1px solid var(--color-border-subtle);

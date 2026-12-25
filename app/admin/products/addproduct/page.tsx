@@ -16,20 +16,24 @@ import {
 import AdminHeader from '@/app/admin/header/page';
 import AdminSidebar from '@/app/admin/sidebar/page';
 import BarcodeScannerModal from '@/components/BarcodeScannerModal';
-import { createProduct } from '@/lib/productsStore';
+import { createProduct, getProducts, getUnits } from '@/lib/productsStore';
 import { getCategories } from '@/lib/categoriesStore';
-import type { Category, ProductStatus } from '@/lib/types';
+import type { Category, Product, ProductStatus, Unit } from '@/lib/types';
 
 export default function AddProductPage() {
   const router = useRouter();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
 
   // Form Fields corresponding to Supabase products table:
   const [name, setName] = useState('');
   const [barcode, setBarcode] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [unitId, setUnitId] = useState('');
+  const [coreProductId, setCoreProductId] = useState('');
   const [mrp, setMrp] = useState<string>('');
   const [discount, setDiscount] = useState<string>('0');
   const [sellingPrice, setSellingPrice] = useState<string>('');
@@ -43,6 +47,8 @@ export default function AddProductPage() {
   const nameRef = useRef<HTMLInputElement | null>(null);
   const categoryRef = useRef<HTMLSelectElement | null>(null);
   const statusRef = useRef<HTMLSelectElement | null>(null);
+  const unitRef = useRef<HTMLSelectElement | null>(null);
+  const coreProductRef = useRef<HTMLSelectElement | null>(null);
   const barcodeRef = useRef<HTMLInputElement | null>(null);
   const mrpRef = useRef<HTMLInputElement | null>(null);
   const discountRef = useRef<HTMLInputElement | null>(null);
@@ -57,6 +63,8 @@ export default function AddProductPage() {
     nameRef,
     categoryRef,
     statusRef,
+    unitRef,
+    coreProductRef,
     barcodeRef,
     mrpRef,
     discountRef,
@@ -112,13 +120,23 @@ export default function AddProductPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    async function loadCategories() {
-      const res = await getCategories();
-      if (res.data) {
-        setCategories(res.data);
+    async function loadOptions() {
+      const [catRes, unitRes, prodRes] = await Promise.all([
+        getCategories(),
+        getUnits(),
+        getProducts(),
+      ]);
+      if (catRes.data) {
+        setCategories(catRes.data);
+      }
+      if (unitRes.data) {
+        setUnits(unitRes.data);
+      }
+      if (prodRes.data) {
+        setProducts(prodRes.data);
       }
     }
-    loadCategories();
+    loadOptions();
   }, []);
 
   const handleBarcodeScanned = (scannedCode: string) => {
@@ -160,6 +178,8 @@ export default function AddProductPage() {
         name: name.trim(),
         barcode: barcode.trim() || null,
         category_id: categoryId || null,
+        unit: unitId || null,
+        core_product: coreProductId || null,
         mrp: mrpNum,
         discount: parseFloat(discount) || 0,
         selling_price: sellingPriceNum,
@@ -343,6 +363,56 @@ export default function AddProductPage() {
                   </span>
                 </div>
 
+                {/* Unit Selection */}
+                <div className="form-group">
+                  <label htmlFor="product-unit-select" className="form-label">
+                    Unit
+                  </label>
+                  <select
+                    id="product-unit-select"
+                    ref={unitRef}
+                    value={unitId}
+                    onChange={(e) => setUnitId(e.target.value)}
+                    onKeyDown={(e) => handleFieldKeyDown(e, 3)}
+                    className="select-base w-full"
+                  >
+                    <option value="">-- Select Unit --</option>
+                    {units.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="form-hint">
+                    Measurement unit for this product.
+                  </span>
+                </div>
+
+                {/* Core Product Selection */}
+                <div className="form-group">
+                  <label htmlFor="product-core-product-select" className="form-label">
+                    Core Product
+                  </label>
+                  <select
+                    id="product-core-product-select"
+                    ref={coreProductRef}
+                    value={coreProductId}
+                    onChange={(e) => setCoreProductId(e.target.value)}
+                    onKeyDown={(e) => handleFieldKeyDown(e, 4)}
+                    className="select-base w-full"
+                  >
+                    <option value="">-- None (Optional) --</option>
+                    {products.map((prod) => (
+                      <option key={prod.id} value={prod.id}>
+                        {prod.name} ({prod.product_id})
+                      </option>
+                    ))}
+                  </select>
+                  <span className="form-hint">
+                    Optionally link this item to a base/core product.
+                  </span>
+                </div>
+
                 {/* Barcode & Camera Scanner Button */}
                 <div className="md:col-span-2 form-group">
                   <label htmlFor="product-barcode-input" className="form-label layout-flex-between">
@@ -356,7 +426,7 @@ export default function AddProductPage() {
                       type="text"
                       value={barcode}
                       onChange={(e) => setBarcode(e.target.value)}
-                      onKeyDown={(e) => handleFieldKeyDown(e, 3)}
+                      onKeyDown={(e) => handleFieldKeyDown(e, 5)}
                       placeholder="e.g. 8901030865421 or scan with camera"
                       className="input-base font-mono flex-1"
                     />
@@ -397,7 +467,7 @@ export default function AddProductPage() {
                     required
                     value={mrp}
                     onChange={(e) => setMrp(e.target.value)}
-                    onKeyDown={(e) => handleFieldKeyDown(e, 4)}
+                    onKeyDown={(e) => handleFieldKeyDown(e, 6)}
                     placeholder="0.00"
                     className="input-base w-full"
                   />
@@ -417,7 +487,7 @@ export default function AddProductPage() {
                     min="0"
                     value={discount}
                     onChange={(e) => setDiscount(e.target.value)}
-                    onKeyDown={(e) => handleFieldKeyDown(e, 5)}
+                    onKeyDown={(e) => handleFieldKeyDown(e, 7)}
                     placeholder="0.00"
                     className="input-base w-full"
                   />
@@ -438,7 +508,7 @@ export default function AddProductPage() {
                     required
                     value={sellingPrice}
                     onChange={(e) => setSellingPrice(e.target.value)}
-                    onKeyDown={(e) => handleFieldKeyDown(e, 6)}
+                    onKeyDown={(e) => handleFieldKeyDown(e, 8)}
                     placeholder="0.00"
                     className="input-base w-full font-bold text-primary"
                   />
@@ -465,7 +535,7 @@ export default function AddProductPage() {
                     min="0"
                     value={retailQuantity}
                     onChange={(e) => setRetailQuantity(e.target.value)}
-                    onKeyDown={(e) => handleFieldKeyDown(e, 7)}
+                    onKeyDown={(e) => handleFieldKeyDown(e, 9)}
                     placeholder="0"
                     className="input-base w-full"
                   />
@@ -485,7 +555,7 @@ export default function AddProductPage() {
                     min="0"
                     value={warehouseQuantity}
                     onChange={(e) => setWarehouseQuantity(e.target.value)}
-                    onKeyDown={(e) => handleFieldKeyDown(e, 8)}
+                    onKeyDown={(e) => handleFieldKeyDown(e, 10)}
                     placeholder="0"
                     className="input-base w-full"
                   />
@@ -506,7 +576,7 @@ export default function AddProductPage() {
                     min="0"
                     value={lowSellingPrice}
                     onChange={(e) => setLowSellingPrice(e.target.value)}
-                    onKeyDown={(e) => handleFieldKeyDown(e, 9)}
+                    onKeyDown={(e) => handleFieldKeyDown(e, 11)}
                     placeholder="5"
                     className="input-base w-full"
                   />
@@ -528,7 +598,7 @@ export default function AddProductPage() {
                     min="0"
                     value={lowWarehouseQuantity}
                     onChange={(e) => setLowWarehouseQuantity(e.target.value)}
-                    onKeyDown={(e) => handleFieldKeyDown(e, 10)}
+                    onKeyDown={(e) => handleFieldKeyDown(e, 12)}
                     placeholder="10"
                     className="input-base w-full"
                   />
@@ -553,7 +623,7 @@ export default function AddProductPage() {
                   ref={submitBtnRef}
                   type="submit"
                   disabled={isSubmitting}
-                  onKeyDown={(e) => handleFieldKeyDown(e, 11)}
+                  onKeyDown={(e) => handleFieldKeyDown(e, 13)}
                   className="btn-base btn-primary px-5 py-2.5 rounded-lg layout-flex-start gap-2 shadow-xs font-medium cursor-pointer"
                 >
                   <Save className="w-4 h-4" />

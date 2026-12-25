@@ -14,6 +14,7 @@ import {
   FileText,
   Boxes,
   ExternalLink,
+  Wallet,
   X,
 } from 'lucide-react';
 import AdminHeader from '@/app/admin/header/page';
@@ -496,16 +497,26 @@ export default function AdminDistributorsDashboardPage() {
                             )}
                           </td>
 
-                          {/* Action Button: Open */}
+                          {/* Action Buttons: Financials & Open */}
                           <td className="table-td text-right">
-                            <Link
-                              id={`open-distributor-btn-${dist.distributor_code}`}
-                              href={`/admin/distributors/opendistributor?id=${dist.id}`}
-                              className="btn-base btn-outline btn-sm layout-flex-start gap-1.5 inline-flex"
-                            >
-                              <span>Open</span>
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </Link>
+                            <div className="layout-flex-start justify-end gap-2">
+                              <Link
+                                id={`distributor-financials-btn-${dist.distributor_code}`}
+                                href={`/admin/distributors/financials?id=${dist.id}`}
+                                className="btn-base btn-secondary btn-sm layout-flex-start gap-1.5 inline-flex"
+                              >
+                                <Wallet className="w-3.5 h-3.5 text-primary" />
+                                <span>Financials</span>
+                              </Link>
+                              <Link
+                                id={`open-distributor-btn-${dist.distributor_code}`}
+                                href={`/admin/distributors/opendistributor?id=${dist.id}`}
+                                className="btn-base btn-outline btn-sm layout-flex-start gap-1.5 inline-flex"
+                              >
+                                <span>Open</span>
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </Link>
+                            </div>
                           </td>
                         </tr>
                       ))
