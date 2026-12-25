@@ -1,9 +1,11 @@
 import { supabase, isSupabaseConfigured } from './supabase';
-import type { Product, ProductStatus } from './types';
+import type { Product, ProductStatus, Unit } from './types';
 
 export interface CreateProductInput {
   name: string;
   category_id?: string | null;
+  core_product?: string | null;
+  unit?: string | null;
   barcode?: string | null;
   mrp: number;
   discount?: number;
@@ -18,6 +20,8 @@ export interface CreateProductInput {
 export interface UpdateProductInput {
   name?: string;
   category_id?: string | null;
+  core_product?: string | null;
+  unit?: string | null;
   barcode?: string | null;
   mrp?: number;
   discount?: number;
@@ -115,6 +119,8 @@ export async function createProduct(input: CreateProductInput): Promise<StoreRes
     const payload: {
       name: string;
       category_id: string | null;
+      core_product: string | null;
+      unit: string | null;
       barcode: string | null;
       mrp: number;
       discount: number;
@@ -127,6 +133,8 @@ export async function createProduct(input: CreateProductInput): Promise<StoreRes
     } = {
       name: input.name.trim(),
       category_id: input.category_id ? input.category_id : null,
+      core_product: input.core_product ? input.core_product : null,
+      unit: input.unit ? input.unit : null,
       barcode: input.barcode && input.barcode.trim() !== '' ? input.barcode.trim() : null,
       mrp: Number(input.mrp) || 0,
       discount: Number(input.discount) || 0,
@@ -173,6 +181,8 @@ export async function updateProduct(id: string, input: UpdateProductInput): Prom
 
     if (input.name !== undefined) payload.name = input.name.trim();
     if (input.category_id !== undefined) payload.category_id = input.category_id || null;
+    if (input.core_product !== undefined) payload.core_product = input.core_product || null;
+    if (input.unit !== undefined) payload.unit = input.unit || null;
     if (input.barcode !== undefined) payload.barcode = input.barcode ? input.barcode.trim() : null;
     if (input.mrp !== undefined) payload.mrp = Number(input.mrp) || 0;
     if (input.discount !== undefined) payload.discount = Number(input.discount) || 0;
@@ -233,6 +243,103 @@ export async function deleteProduct(id: string): Promise<StoreResponse<boolean>>
     return { data: true, error: null };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to delete product';
+    return { data: null, error: message };
+  }
+}
+
+/**
+ * Fetch all units from Supabase units table
+ */
+export async function getUnits(): Promise<StoreResponse<Unit[]>> {
+  if (!isSupabaseConfigured) {
+    return {
+      data: null,
+      error: 'Supabase is not configured. Please set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.',
+    };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('units')
+      .select('*')
+      .order('name', { ascending: true });
+
+    if (error) {
+      return { data: null, error: error.message };
+    }
+
+    return { data: (data as Unit[]) || [], error: null };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to fetch units';
+    return { data: null, error: message };
+  }
+}
+
+/**
+ * Create a new unit in Supabase units table
+ */
+export async function createUnit(name: string): Promise<StoreResponse<Unit>> {
+  if (!isSupabaseConfigured) {
+    return {
+      data: null,
+      error: 'Supabase is not configured. Please set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.',
+    };
+  }
+
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return { data: null, error: 'Unit name is required.' };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('units')
+      .insert({ name: trimmed } as never)
+      .select()
+      .single();
+
+    if (error) {
+      return { data: null, error: error.message };
+    }
+
+    return { data: data as Unit, error: null };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to create unit';
+    return { data: null, error: message };
+  }
+}
+
+/**
+ * Update an existing unit in Supabase units table
+ */
+export async function updateUnit(id: string, name: string): Promise<StoreResponse<Unit>> {
+  if (!isSupabaseConfigured) {
+    return {
+      data: null,
+      error: 'Supabase is not configured. Please set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.',
+    };
+  }
+
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return { data: null, error: 'Unit name is required.' };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('units')
+      .update({ name: trimmed } as never)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      return { data: null, error: error.message };
+    }
+
+    return { data: data as Unit, error: null };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to update unit';
     return { data: null, error: message };
   }
 }

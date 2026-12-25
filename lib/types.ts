@@ -13,6 +13,11 @@ export type BillStatus = 'draft' | 'completed' | 'cancelled' | 'refunded';
 export type PaymentMode = 'cash' | 'upi' | 'credit';
 export type TransactionCalculation = 'sum' | 'subtract';
 export type ExpensePaymentMode = 'cash' | 'upi';
+export type StorageLoc = 'retail' | 'warehouse';
+export type StockAdjustmentFunction = 'add' | 'remove';
+export type StaffSalaryType = 'advance' | 'salary' | 'debt';
+export type TransferInvStatus = 'pending' | 'completed';
+export type MakeProductsStatus = 'pending' | 'completed';
 
 // Table 1: profiles
 export interface Profile {
@@ -57,7 +62,16 @@ export interface Distributor {
   distributor_code: string;
   name: string;
   location: string | null;
+  balance_amount: number;
   notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 4b: units
+export interface Unit {
+  id: string;
+  name: string;
   created_at: string;
   updated_at: string;
 }
@@ -69,6 +83,8 @@ export interface Product {
   barcode: string | null;
   name: string;
   category_id: string | null;
+  core_product: string | null;
+  unit: string | null;
   mrp: number;
   discount: number;
   selling_price: number;
@@ -165,6 +181,108 @@ export interface Expense {
   updated_at: string;
 }
 
+// Table 13: stock_adjustments
+export interface StockAdjustment {
+  id: string;
+  product_id: string;
+  location: StorageLoc;
+  qty: number;
+  function: StockAdjustmentFunction;
+  reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 14: distributor_transactions
+export interface DistributorTransaction {
+  id: string;
+  distributor_id: string;
+  amount: number;
+  trans_function: TransactionCalculation;
+  balance: number;
+  date: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 15: staffs
+export interface Staff {
+  id: string;
+  staff_id: string;
+  name: string;
+  mobile: string | null;
+  pass_code: string | null;
+  base_salary: number;
+  address: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 16: staff_salaries
+export interface StaffSalary {
+  id: string;
+  staff_id: string;
+  amount: number;
+  type: StaffSalaryType;
+  date: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 17: transfer_inv
+export interface TransferInv {
+  id: string;
+  product_id: string;
+  qty: number;
+  from_loc: StorageLoc;
+  to_loc: StorageLoc;
+  staff_id: string | null;
+  status: TransferInvStatus;
+  notes: string | null;
+  date: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 18: make_products
+export interface MakeProduct {
+  id: string;
+  staff_id: string | null;
+  status: MakeProductsStatus;
+  date: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 19: from_make_products
+export interface FromMakeProduct {
+  id: string;
+  make_products_id: string;
+  product_id: string;
+  from_loc: StorageLoc;
+  qty: number;
+  status: MakeProductsStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 20: to_make_products
+export interface ToMakeProduct {
+  id: string;
+  make_products_id: string;
+  product_id: string;
+  to_loc: StorageLoc;
+  qty: number;
+  status: MakeProductsStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 // Supabase Database Type Map
 export interface Database {
   public: {
@@ -241,6 +359,91 @@ export interface Database {
         Update: Partial<Expense>;
         Relationships: [];
       };
+      units: {
+        Row: Unit;
+        Insert: Partial<Unit> & { name: string };
+        Update: Partial<Unit>;
+        Relationships: [];
+      };
+      stock_adjustments: {
+        Row: StockAdjustment;
+        Insert: Partial<StockAdjustment> & {
+          product_id: string;
+          location: StorageLoc;
+          qty: number;
+          function: StockAdjustmentFunction;
+        };
+        Update: Partial<StockAdjustment>;
+        Relationships: [];
+      };
+      distributor_transactions: {
+        Row: DistributorTransaction;
+        Insert: Partial<DistributorTransaction> & {
+          distributor_id: string;
+          amount: number;
+          trans_function: TransactionCalculation;
+        };
+        Update: Partial<DistributorTransaction>;
+        Relationships: [];
+      };
+      staffs: {
+        Row: Staff;
+        Insert: Partial<Staff> & {
+          staff_id: string;
+          name: string;
+        };
+        Update: Partial<Staff>;
+        Relationships: [];
+      };
+      staff_salaries: {
+        Row: StaffSalary;
+        Insert: Partial<StaffSalary> & {
+          staff_id: string;
+          amount: number;
+          type: StaffSalaryType;
+        };
+        Update: Partial<StaffSalary>;
+        Relationships: [];
+      };
+      transfer_inv: {
+        Row: TransferInv;
+        Insert: Partial<TransferInv> & {
+          product_id: string;
+          qty: number;
+          from_loc: StorageLoc;
+          to_loc: StorageLoc;
+        };
+        Update: Partial<TransferInv>;
+        Relationships: [];
+      };
+      make_products: {
+        Row: MakeProduct;
+        Insert: Partial<MakeProduct>;
+        Update: Partial<MakeProduct>;
+        Relationships: [];
+      };
+      from_make_products: {
+        Row: FromMakeProduct;
+        Insert: Partial<FromMakeProduct> & {
+          make_products_id: string;
+          product_id: string;
+          from_loc: StorageLoc;
+          qty: number;
+        };
+        Update: Partial<FromMakeProduct>;
+        Relationships: [];
+      };
+      to_make_products: {
+        Row: ToMakeProduct;
+        Insert: Partial<ToMakeProduct> & {
+          make_products_id: string;
+          product_id: string;
+          to_loc: StorageLoc;
+          qty: number;
+        };
+        Update: Partial<ToMakeProduct>;
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -259,6 +462,11 @@ export interface Database {
       payment_mode: PaymentMode;
       transaction_calculation: TransactionCalculation;
       expense_payment_mode: ExpensePaymentMode;
+      storage_loc: StorageLoc;
+      stock_adjustment_function: StockAdjustmentFunction;
+      staff_salary_type: StaffSalaryType;
+      transfer_inv_status: TransferInvStatus;
+      make_products_status: MakeProductsStatus;
     };
     CompositeTypes: {
       [_ in never]: never;

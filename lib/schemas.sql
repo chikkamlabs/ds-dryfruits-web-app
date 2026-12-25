@@ -67,6 +67,26 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'expense_payment_mode') THEN
         CREATE TYPE public.expense_payment_mode AS ENUM ('cash', 'upi');
     END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'storage_loc') THEN
+        CREATE TYPE public.storage_loc AS ENUM ('retail', 'warehouse');
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'stock_adjustment_function') THEN
+        CREATE TYPE public.stock_adjustment_function AS ENUM ('add', 'remove');
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'staff_salary_type') THEN
+        CREATE TYPE public.staff_salary_type AS ENUM ('advance', 'salary', 'debt');
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'transfer_inv_status') THEN
+        CREATE TYPE public.transfer_inv_status AS ENUM ('pending', 'completed');
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'make_products_status') THEN
+        CREATE TYPE public.make_products_status AS ENUM ('pending', 'completed');
+    END IF;
 END $$;
 
 -- ----------------------------------------------------------------------------
@@ -146,7 +166,17 @@ CREATE TABLE IF NOT EXISTS public.distributors (
     distributor_code TEXT NOT NULL UNIQUE DEFAULT ('distri-' || nextval('public.distributor_code_seq'::regclass)),
     name TEXT NOT NULL,
     location TEXT,
+    balance_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
     notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 4b: units
+-- Measurement units for products (e.g. kg, g, pcs, pack).
+CREATE TABLE IF NOT EXISTS public.units (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -161,6 +191,8 @@ CREATE TABLE IF NOT EXISTS public.products (
     barcode TEXT UNIQUE,
     name TEXT NOT NULL,
     category_id UUID REFERENCES public.categories(id) ON DELETE RESTRICT,
+    core_product UUID REFERENCES public.products(id) ON DELETE SET NULL,
+    unit UUID REFERENCES public.units(id) ON DELETE RESTRICT,
     mrp NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (mrp >= 0),
     discount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (discount >= 0),
     selling_price NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (selling_price >= 0),
@@ -268,6 +300,116 @@ CREATE TABLE IF NOT EXISTS public.expenses (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Table 13: stock_adjustments
+-- Manual inventory stock adjustments for retail and warehouse locations.
+CREATE TABLE IF NOT EXISTS public.stock_adjustments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
+    location public.storage_loc NOT NULL,
+    qty NUMERIC(12, 3) NOT NULL CHECK (qty > 0),
+    function public.stock_adjustment_function NOT NULL,
+    reason TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 14: distributor_transactions
+-- Ledger accounting for distributor balances, payments, and purchase settlements.
+CREATE TABLE IF NOT EXISTS public.distributor_transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    distributor_id UUID NOT NULL REFERENCES public.distributors(id) ON DELETE RESTRICT,
+    amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
+    trans_function public.transaction_calculation NOT NULL,
+    balance NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 15: staffs
+-- Store and warehouse staff directory.
+CREATE TABLE IF NOT EXISTS public.staffs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    mobile TEXT,
+    pass_code TEXT,
+    base_salary NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (base_salary >= 0),
+    address TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 16: staff_salaries
+-- Staff salary, advance, and debt ledger entries.
+CREATE TABLE IF NOT EXISTS public.staff_salaries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id UUID NOT NULL REFERENCES public.staffs(id) ON DELETE RESTRICT,
+    amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
+    type public.staff_salary_type NOT NULL,
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 17: transfer_inv
+-- Inventory transfers between retail and warehouse locations.
+CREATE TABLE IF NOT EXISTS public.transfer_inv (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
+    qty NUMERIC(12, 3) NOT NULL CHECK (qty > 0),
+    from_loc public.storage_loc NOT NULL,
+    to_loc public.storage_loc NOT NULL,
+    staff_id UUID REFERENCES public.staffs(id) ON DELETE SET NULL,
+    status public.transfer_inv_status NOT NULL DEFAULT 'pending',
+    notes TEXT,
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 18: make_products
+-- Production/repackaging batch records assigned to staff.
+CREATE TABLE IF NOT EXISTS public.make_products (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id UUID REFERENCES public.staffs(id) ON DELETE SET NULL,
+    status public.make_products_status NOT NULL DEFAULT 'pending',
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 19: from_make_products
+-- Source input products consumed in a make_products batch.
+CREATE TABLE IF NOT EXISTS public.from_make_products (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    make_products_id UUID NOT NULL REFERENCES public.make_products(id) ON DELETE CASCADE,
+    product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
+    from_loc public.storage_loc NOT NULL,
+    qty NUMERIC(12, 3) NOT NULL CHECK (qty > 0),
+    status public.make_products_status NOT NULL DEFAULT 'pending',
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 20: to_make_products
+-- Output products created from a make_products batch.
+CREATE TABLE IF NOT EXISTS public.to_make_products (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    make_products_id UUID NOT NULL REFERENCES public.make_products(id) ON DELETE CASCADE,
+    product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
+    to_loc public.storage_loc NOT NULL,
+    qty NUMERIC(12, 3) NOT NULL CHECK (qty > 0),
+    status public.make_products_status NOT NULL DEFAULT 'pending',
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- ----------------------------------------------------------------------------
 -- 6. ATTACH REUSABLE UPDATED_AT TRIGGERS
 -- ----------------------------------------------------------------------------
@@ -329,6 +471,51 @@ CREATE TRIGGER set_customer_transactions_updated_at
 DROP TRIGGER IF EXISTS set_expenses_updated_at ON public.expenses;
 CREATE TRIGGER set_expenses_updated_at
     BEFORE UPDATE ON public.expenses
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_units_updated_at ON public.units;
+CREATE TRIGGER set_units_updated_at
+    BEFORE UPDATE ON public.units
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_stock_adjustments_updated_at ON public.stock_adjustments;
+CREATE TRIGGER set_stock_adjustments_updated_at
+    BEFORE UPDATE ON public.stock_adjustments
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_distributor_transactions_updated_at ON public.distributor_transactions;
+CREATE TRIGGER set_distributor_transactions_updated_at
+    BEFORE UPDATE ON public.distributor_transactions
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_staffs_updated_at ON public.staffs;
+CREATE TRIGGER set_staffs_updated_at
+    BEFORE UPDATE ON public.staffs
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_staff_salaries_updated_at ON public.staff_salaries;
+CREATE TRIGGER set_staff_salaries_updated_at
+    BEFORE UPDATE ON public.staff_salaries
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_transfer_inv_updated_at ON public.transfer_inv;
+CREATE TRIGGER set_transfer_inv_updated_at
+    BEFORE UPDATE ON public.transfer_inv
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_make_products_updated_at ON public.make_products;
+CREATE TRIGGER set_make_products_updated_at
+    BEFORE UPDATE ON public.make_products
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_from_make_products_updated_at ON public.from_make_products;
+CREATE TRIGGER set_from_make_products_updated_at
+    BEFORE UPDATE ON public.from_make_products
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_to_make_products_updated_at ON public.to_make_products;
+CREATE TRIGGER set_to_make_products_updated_at
+    BEFORE UPDATE ON public.to_make_products
     FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 
 -- ----------------------------------------------------------------------------
@@ -846,6 +1033,15 @@ ALTER TABLE public.bill_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bill_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.customer_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.expenses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.units ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stock_adjustments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.distributor_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staffs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff_salaries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transfer_inv ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.make_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.from_make_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.to_make_products ENABLE ROW LEVEL SECURITY;
 
 -- ----------------------------------------------------------------------------
 -- 11. RLS POLICIES
@@ -951,35 +1147,18 @@ CREATE POLICY "categories_delete_policy"
     TO authenticated
     USING (public.is_admin());
 
--- 11.4 DISTRIBUTORS POLICIES
+-- 11.4 DISTRIBUTORS POLICIES (ADMIN FULL ACCESS)
 DROP POLICY IF EXISTS "distributors_select_policy" ON public.distributors;
-CREATE POLICY "distributors_select_policy"
-    ON public.distributors
-    FOR SELECT
-    TO authenticated
-    USING (public.is_active_authenticated());
-
 DROP POLICY IF EXISTS "distributors_insert_policy" ON public.distributors;
-CREATE POLICY "distributors_insert_policy"
-    ON public.distributors
-    FOR INSERT
-    TO authenticated
-    WITH CHECK (public.is_staff());
-
 DROP POLICY IF EXISTS "distributors_update_policy" ON public.distributors;
-CREATE POLICY "distributors_update_policy"
-    ON public.distributors
-    FOR UPDATE
-    TO authenticated
-    USING (public.is_staff())
-    WITH CHECK (public.is_staff());
-
 DROP POLICY IF EXISTS "distributors_delete_policy" ON public.distributors;
-CREATE POLICY "distributors_delete_policy"
+DROP POLICY IF EXISTS "distributors_admin_all_policy" ON public.distributors;
+CREATE POLICY "distributors_admin_all_policy"
     ON public.distributors
-    FOR DELETE
+    FOR ALL
     TO authenticated
-    USING (public.is_admin());
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
 
 -- 11.5 PRODUCTS POLICIES
 DROP POLICY IF EXISTS "products_select_policy" ON public.products;
@@ -1221,6 +1400,129 @@ CREATE POLICY "expenses_delete_policy"
     TO authenticated
     USING (public.is_admin());
 
+-- 11.13 UNITS POLICIES
+DROP POLICY IF EXISTS "units_select_policy" ON public.units;
+CREATE POLICY "units_select_policy"
+    ON public.units
+    FOR SELECT
+    TO authenticated
+    USING (public.is_active_authenticated());
+
+DROP POLICY IF EXISTS "units_insert_policy" ON public.units;
+CREATE POLICY "units_insert_policy"
+    ON public.units
+    FOR INSERT
+    TO authenticated
+    WITH CHECK (public.is_staff());
+
+DROP POLICY IF EXISTS "units_update_policy" ON public.units;
+CREATE POLICY "units_update_policy"
+    ON public.units
+    FOR UPDATE
+    TO authenticated
+    USING (public.is_staff())
+    WITH CHECK (public.is_staff());
+
+DROP POLICY IF EXISTS "units_delete_policy" ON public.units;
+CREATE POLICY "units_delete_policy"
+    ON public.units
+    FOR DELETE
+    TO authenticated
+    USING (public.is_admin());
+
+-- 11.14 STOCK_ADJUSTMENTS POLICIES
+DROP POLICY IF EXISTS "stock_adjustments_select_policy" ON public.stock_adjustments;
+CREATE POLICY "stock_adjustments_select_policy"
+    ON public.stock_adjustments
+    FOR SELECT
+    TO authenticated
+    USING (public.is_staff());
+
+DROP POLICY IF EXISTS "stock_adjustments_insert_policy" ON public.stock_adjustments;
+CREATE POLICY "stock_adjustments_insert_policy"
+    ON public.stock_adjustments
+    FOR INSERT
+    TO authenticated
+    WITH CHECK (public.is_staff());
+
+DROP POLICY IF EXISTS "stock_adjustments_update_policy" ON public.stock_adjustments;
+CREATE POLICY "stock_adjustments_update_policy"
+    ON public.stock_adjustments
+    FOR UPDATE
+    TO authenticated
+    USING (public.is_staff())
+    WITH CHECK (public.is_staff());
+
+DROP POLICY IF EXISTS "stock_adjustments_delete_policy" ON public.stock_adjustments;
+CREATE POLICY "stock_adjustments_delete_policy"
+    ON public.stock_adjustments
+    FOR DELETE
+    TO authenticated
+    USING (public.is_admin());
+
+-- 11.15 DISTRIBUTOR_TRANSACTIONS POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "distributor_transactions_admin_all_policy" ON public.distributor_transactions;
+CREATE POLICY "distributor_transactions_admin_all_policy"
+    ON public.distributor_transactions
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+-- 11.16 STAFFS POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "staffs_admin_all_policy" ON public.staffs;
+CREATE POLICY "staffs_admin_all_policy"
+    ON public.staffs
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+-- 11.17 STAFF_SALARIES POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "staff_salaries_admin_all_policy" ON public.staff_salaries;
+CREATE POLICY "staff_salaries_admin_all_policy"
+    ON public.staff_salaries
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+-- 11.18 TRANSFER_INV POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "transfer_inv_admin_all_policy" ON public.transfer_inv;
+CREATE POLICY "transfer_inv_admin_all_policy"
+    ON public.transfer_inv
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+-- 11.19 MAKE_PRODUCTS POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "make_products_admin_all_policy" ON public.make_products;
+CREATE POLICY "make_products_admin_all_policy"
+    ON public.make_products
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+-- 11.20 FROM_MAKE_PRODUCTS POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "from_make_products_admin_all_policy" ON public.from_make_products;
+CREATE POLICY "from_make_products_admin_all_policy"
+    ON public.from_make_products
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+-- 11.21 TO_MAKE_PRODUCTS POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "to_make_products_admin_all_policy" ON public.to_make_products;
+CREATE POLICY "to_make_products_admin_all_policy"
+    ON public.to_make_products
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
 -- ----------------------------------------------------------------------------
 -- 12. FOREIGN KEY INDEXES & QUERY OPTIMIZATION
 -- ----------------------------------------------------------------------------
@@ -1245,6 +1547,8 @@ CREATE INDEX IF NOT EXISTS idx_distributors_name ON public.distributors(name);
 CREATE INDEX IF NOT EXISTS idx_products_product_id ON public.products(product_id);
 CREATE INDEX IF NOT EXISTS idx_products_barcode ON public.products(barcode) WHERE barcode IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_products_category_id ON public.products(category_id);
+CREATE INDEX IF NOT EXISTS idx_products_core_product ON public.products(core_product);
+CREATE INDEX IF NOT EXISTS idx_products_unit ON public.products(unit);
 CREATE INDEX IF NOT EXISTS idx_products_status ON public.products(status);
 CREATE INDEX IF NOT EXISTS idx_products_name ON public.products(name);
 
@@ -1282,6 +1586,53 @@ CREATE INDEX IF NOT EXISTS idx_customer_transactions_created_at ON public.custom
 -- Expenses indexes
 CREATE INDEX IF NOT EXISTS idx_expenses_mode_type ON public.expenses(mode_type);
 CREATE INDEX IF NOT EXISTS idx_expenses_created_at ON public.expenses(created_at DESC);
+
+-- Units indexes
+CREATE INDEX IF NOT EXISTS idx_units_name ON public.units(name);
+
+-- Stock adjustments indexes
+CREATE INDEX IF NOT EXISTS idx_stock_adjustments_product_id ON public.stock_adjustments(product_id);
+CREATE INDEX IF NOT EXISTS idx_stock_adjustments_location ON public.stock_adjustments(location);
+CREATE INDEX IF NOT EXISTS idx_stock_adjustments_function ON public.stock_adjustments(function);
+CREATE INDEX IF NOT EXISTS idx_stock_adjustments_created_at ON public.stock_adjustments(created_at DESC);
+
+-- Distributor transactions indexes
+CREATE INDEX IF NOT EXISTS idx_distributor_transactions_distributor_id ON public.distributor_transactions(distributor_id);
+CREATE INDEX IF NOT EXISTS idx_distributor_transactions_trans_function ON public.distributor_transactions(trans_function);
+CREATE INDEX IF NOT EXISTS idx_distributor_transactions_date ON public.distributor_transactions(date DESC);
+CREATE INDEX IF NOT EXISTS idx_distributor_transactions_created_at ON public.distributor_transactions(created_at DESC);
+
+-- Staffs indexes
+CREATE INDEX IF NOT EXISTS idx_staffs_staff_id ON public.staffs(staff_id);
+CREATE INDEX IF NOT EXISTS idx_staffs_name ON public.staffs(name);
+CREATE INDEX IF NOT EXISTS idx_staffs_mobile ON public.staffs(mobile);
+
+-- Staff salaries indexes
+CREATE INDEX IF NOT EXISTS idx_staff_salaries_staff_id ON public.staff_salaries(staff_id);
+CREATE INDEX IF NOT EXISTS idx_staff_salaries_type ON public.staff_salaries(type);
+CREATE INDEX IF NOT EXISTS idx_staff_salaries_date ON public.staff_salaries(date DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_salaries_created_at ON public.staff_salaries(created_at DESC);
+
+-- Transfer inventory indexes
+CREATE INDEX IF NOT EXISTS idx_transfer_inv_product_id ON public.transfer_inv(product_id);
+CREATE INDEX IF NOT EXISTS idx_transfer_inv_staff_id ON public.transfer_inv(staff_id);
+CREATE INDEX IF NOT EXISTS idx_transfer_inv_status ON public.transfer_inv(status);
+CREATE INDEX IF NOT EXISTS idx_transfer_inv_date ON public.transfer_inv(date DESC);
+
+-- Make products indexes
+CREATE INDEX IF NOT EXISTS idx_make_products_staff_id ON public.make_products(staff_id);
+CREATE INDEX IF NOT EXISTS idx_make_products_status ON public.make_products(status);
+CREATE INDEX IF NOT EXISTS idx_make_products_date ON public.make_products(date DESC);
+
+-- From make products indexes
+CREATE INDEX IF NOT EXISTS idx_from_make_products_make_products_id ON public.from_make_products(make_products_id);
+CREATE INDEX IF NOT EXISTS idx_from_make_products_product_id ON public.from_make_products(product_id);
+CREATE INDEX IF NOT EXISTS idx_from_make_products_status ON public.from_make_products(status);
+
+-- To make products indexes
+CREATE INDEX IF NOT EXISTS idx_to_make_products_make_products_id ON public.to_make_products(make_products_id);
+CREATE INDEX IF NOT EXISTS idx_to_make_products_product_id ON public.to_make_products(product_id);
+CREATE INDEX IF NOT EXISTS idx_to_make_products_status ON public.to_make_products(status);
 
 -- ============================================================================
 -- VERIFICATION QUERIES (RUN IN SUPABASE SQL EDITOR AFTER EXECUTION)

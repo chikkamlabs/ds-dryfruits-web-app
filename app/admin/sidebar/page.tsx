@@ -13,6 +13,7 @@ import {
   Tags,
   Truck,
   Wallet,
+  UserCog,
   X,
 } from 'lucide-react';
 
@@ -25,6 +26,7 @@ const ADMIN_SIDEBAR_ITEMS = [
   { key: 'categories', label: 'Categories (F6)', shortcut: 'F6', href: '/admin/categories/dashboard', icon: Tags },
   { key: 'distributors', label: 'Distributors (F7)', shortcut: 'F7', href: '/admin/distributors/dashboard', icon: Truck },
   { key: 'payments', label: 'Total Payments (F8)', shortcut: 'F8', href: '/admin/payments', icon: Wallet },
+  { key: 'staffs', label: 'Staffs (F9)', shortcut: 'F9', href: '/admin/staffs/dashboard', icon: UserCog },
 ];
 
 export default function AdminSidebar(props: any) {
@@ -44,6 +46,7 @@ export default function AdminSidebar(props: any) {
         F6: '/admin/categories/dashboard',
         F7: '/admin/distributors/dashboard',
         F8: '/admin/payments',
+        F9: '/admin/staffs/dashboard',
       };
 
       if (shortcutMap[e.key]) {
@@ -81,7 +84,8 @@ export default function AdminSidebar(props: any) {
               (item.key === 'distributors' && pathname.includes('/admin/distributors')) ||
               (item.key === 'customers' && pathname.includes('/admin/customers')) ||
               (item.key === 'inventory' && pathname.includes('/admin/products')) ||
-              (item.key === 'payments' && (pathname.includes('/admin/payments') || pathname.includes('/admin/expenses')));
+              (item.key === 'payments' && (pathname.includes('/admin/payments') || pathname.includes('/admin/expenses'))) ||
+              (item.key === 'staffs' && pathname.includes('/admin/staffs'));
 
         return (
           <Link

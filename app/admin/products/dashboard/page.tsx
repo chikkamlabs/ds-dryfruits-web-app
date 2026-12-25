@@ -14,9 +14,14 @@ import {
   Tag,
   AlertCircle,
   Package,
+  ArrowLeftRight,
+  Ruler,
+  Repeat,
+  Factory,
 } from 'lucide-react';
 import AdminHeader from '@/app/admin/header/page';
 import AdminSidebar from '@/app/admin/sidebar/page';
+import UnitsModal from '@/components/units';
 import { getProducts } from '@/lib/productsStore';
 import { getCategories } from '@/lib/categoriesStore';
 import type { Product, Category } from '@/lib/types';
@@ -24,6 +29,7 @@ import type { Product, Category } from '@/lib/types';
 export default function AdminProductsDashboardPage() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isUnitsModalOpen, setIsUnitsModalOpen] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -239,7 +245,7 @@ export default function AdminProductsDashboardPage() {
                 </p>
               </div>
 
-              <div className="layout-flex-start gap-3">
+              <div className="layout-flex-start gap-3 flex-wrap">
                 <button
                   id="refresh-products-btn"
                   type="button"
@@ -250,6 +256,39 @@ export default function AdminProductsDashboardPage() {
                   aria-label="Refresh products list"
                 >
                   <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+                </button>
+                <Link
+                  id="stock-adjustment-btn"
+                  href="/admin/stock/stock_adjustments"
+                  className="btn-base btn-secondary px-4 py-2 rounded-lg layout-flex-start gap-2 shadow-xs font-medium"
+                >
+                  <ArrowLeftRight className="w-5 h-5 text-primary" />
+                  <span>Stock Adjustment</span>
+                </Link>
+                <Link
+                  id="make-products-btn"
+                  href="/admin/stock/makeproducts"
+                  className="btn-base btn-secondary px-4 py-2 rounded-lg layout-flex-start gap-2 shadow-xs font-medium"
+                >
+                  <Factory className="w-5 h-5 text-primary" />
+                  <span>Make Products</span>
+                </Link>
+                <Link
+                  id="transfer-inventory-btn"
+                  href="/admin/stock/transferinv"
+                  className="btn-base btn-secondary px-4 py-2 rounded-lg layout-flex-start gap-2 shadow-xs font-medium"
+                >
+                  <Repeat className="w-5 h-5 text-primary" />
+                  <span>Transfer Inventory</span>
+                </Link>
+                <button
+                  id="units-btn"
+                  type="button"
+                  onClick={() => setIsUnitsModalOpen(true)}
+                  className="btn-base btn-secondary px-4 py-2 rounded-lg layout-flex-start gap-2 shadow-xs font-medium"
+                >
+                  <Ruler className="w-5 h-5 text-primary" />
+                  <span>Units</span>
                 </button>
                 <Link
                   id="add-product-btn"
@@ -752,6 +791,13 @@ export default function AdminProductsDashboardPage() {
           </div>
         </main>
       </div>
+
+      {isUnitsModalOpen && (
+        <UnitsModal
+          isOpen={isUnitsModalOpen}
+          onClose={() => setIsUnitsModalOpen(false)}
+        />
+      )}
     </div>
   );
 }
