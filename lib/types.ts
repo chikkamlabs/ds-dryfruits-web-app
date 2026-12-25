@@ -18,6 +18,11 @@ export type StockAdjustmentFunction = 'add' | 'remove';
 export type StaffSalaryType = 'advance' | 'salary' | 'debt';
 export type TransferInvStatus = 'pending' | 'completed';
 export type MakeProductsStatus = 'pending' | 'completed';
+export type ReturnBillStatus = 'draft' | 'completed';
+export type ReturnItemStatus = 'saleable' | 'damage' | 'repair';
+export type ExchangeWhoPays = 'customer' | 'store';
+export type ExchangeStatus = 'draft' | 'completed';
+export type AttendanceStatus = 'present' | 'halfday' | 'absent';
 
 // Table 1: profiles
 export interface Profile {
@@ -283,6 +288,60 @@ export interface ToMakeProduct {
   updated_at: string;
 }
 
+// Table 21: return_bills
+export interface ReturnBill {
+  id: string;
+  o_bill_id: string;
+  amount: number;
+  date: string;
+  notes: string | null;
+  status: ReturnBillStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 22: return_items
+export interface ReturnItem {
+  id: string;
+  return_id: string;
+  o_bill_item_id: string;
+  qty: number;
+  amount: number;
+  row_total: number;
+  item_status: ReturnItemStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 23: exchanges
+export interface Exchange {
+  id: string;
+  o_bill_id: string;
+  return_id: string;
+  n_bill_id: string | null;
+  n_bill_amount: number;
+  return_amount: number;
+  payable_amount: number;
+  who_pays: ExchangeWhoPays;
+  date: string;
+  notes: string | null;
+  status: ExchangeStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+// Table 24: staff_attendences
+export interface StaffAttendence {
+  id: string;
+  staff_id: string;
+  date: string;
+  attendance_status: AttendanceStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 // Supabase Database Type Map
 export interface Database {
   public: {
@@ -444,6 +503,43 @@ export interface Database {
         Update: Partial<ToMakeProduct>;
         Relationships: [];
       };
+      return_bills: {
+        Row: ReturnBill;
+        Insert: Partial<ReturnBill> & {
+          o_bill_id: string;
+        };
+        Update: Partial<ReturnBill>;
+        Relationships: [];
+      };
+      return_items: {
+        Row: ReturnItem;
+        Insert: Partial<ReturnItem> & {
+          return_id: string;
+          o_bill_item_id: string;
+          qty: number;
+        };
+        Update: Partial<ReturnItem>;
+        Relationships: [];
+      };
+      exchanges: {
+        Row: Exchange;
+        Insert: Partial<Exchange> & {
+          o_bill_id: string;
+          return_id: string;
+          who_pays: ExchangeWhoPays;
+        };
+        Update: Partial<Exchange>;
+        Relationships: [];
+      };
+      staff_attendences: {
+        Row: StaffAttendence;
+        Insert: Partial<StaffAttendence> & {
+          staff_id: string;
+          attendance_status: AttendanceStatus;
+        };
+        Update: Partial<StaffAttendence>;
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -467,6 +563,11 @@ export interface Database {
       staff_salary_type: StaffSalaryType;
       transfer_inv_status: TransferInvStatus;
       make_products_status: MakeProductsStatus;
+      return_bill_status: ReturnBillStatus;
+      return_item_status: ReturnItemStatus;
+      exchange_who_pays: ExchangeWhoPays;
+      exchange_status: ExchangeStatus;
+      attendance_status: AttendanceStatus;
     };
     CompositeTypes: {
       [_ in never]: never;

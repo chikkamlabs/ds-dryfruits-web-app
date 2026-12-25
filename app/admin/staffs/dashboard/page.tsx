@@ -11,11 +11,13 @@ import {
   FolderOpen,
   Users,
   Wallet,
+  CalendarCheck,
 } from 'lucide-react';
 import AdminHeader from '@/app/admin/header/page';
 import AdminSidebar from '@/app/admin/sidebar/page';
 import AddStaffModal from '@/components/addstaff';
 import OpenStaffModal from '@/components/openstaff';
+import StaffAttendanceModal from '@/components/staffAttendance';
 import { getStaffs } from '@/lib/staffsStore';
 import type { Staff } from '@/lib/types';
 
@@ -28,6 +30,7 @@ export default function AdminStaffsDashboardPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
+  const [attendanceStaff, setAttendanceStaff] = useState<Staff | null>(null);
 
   const loadStaffs = useCallback(async () => {
     setIsLoading(true);
@@ -264,7 +267,16 @@ export default function AdminStaffsDashboardPage() {
                             {staff.mobile || '-'}
                           </td>
                           <td className="table-td text-right">
-                            <div className="layout-flex-start justify-end gap-2">
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              <button
+                                id={`staff-attendences-btn-${staff.staff_id}`}
+                                type="button"
+                                onClick={() => setAttendanceStaff(staff)}
+                                className="btn-base btn-secondary btn-sm layout-flex-start gap-1.5 inline-flex"
+                              >
+                                <CalendarCheck className="w-4 h-4 text-primary" />
+                                <span>Attendences</span>
+                              </button>
                               <Link
                                 id={`staff-financials-btn-${staff.staff_id}`}
                                 href={`/admin/staffs/financials?id=${staff.id}`}
@@ -319,6 +331,15 @@ export default function AdminStaffsDashboardPage() {
           isOpen={Boolean(selectedStaff)}
           onClose={() => setSelectedStaff(null)}
           onSuccess={loadStaffs}
+        />
+      )}
+
+      {attendanceStaff && (
+        <StaffAttendanceModal
+          key={attendanceStaff.id}
+          staff={attendanceStaff}
+          isOpen={Boolean(attendanceStaff)}
+          onClose={() => setAttendanceStaff(null)}
         />
       )}
     </div>

@@ -226,7 +226,7 @@ export default function AddTransferInv({
     <div id="add-transfer-inv-modal" className="modal-backdrop z-50">
       <div
         id="add-transfer-inv-dialog"
-        className="modal-container max-w-6xl w-full max-h-[90vh] flex flex-col"
+        className="modal-container modal-container-wide flex flex-col"
       >
         {/* Header */}
         <div className="modal-header layout-flex-between shrink-0">
@@ -311,7 +311,9 @@ export default function AddTransferInv({
                     <div
                       key={row.rowId}
                       id={`transfer-row-${idx}`}
-                      className="card-base p-4 bg-surface-subtle space-y-3"
+                      className={`card-base card-overflow-visible p-4 bg-surface-subtle space-y-3 relative ${
+                        isDropdownOpen ? 'z-20' : 'z-0'
+                      }`}
                     >
                       <div className="layout-flex-between">
                         <span className="text-label font-semibold text-primary">
@@ -376,7 +378,7 @@ export default function AddTransferInv({
                           </div>
 
                           {isDropdownOpen && (
-                            <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-border rounded-lg shadow-lg max-h-56 overflow-y-auto z-30">
+                            <div className="dropdown-panel absolute left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto z-50">
                               {filteredProducts.length === 0 ? (
                                 <div className="px-3 py-2.5 text-small text-text-muted">
                                   No matching products found

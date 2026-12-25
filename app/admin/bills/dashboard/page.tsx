@@ -19,6 +19,7 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Undo2,
 } from 'lucide-react';
 import AdminHeader from '@/app/admin/header/page';
 import AdminSidebar from '@/app/admin/sidebar/page';
@@ -223,6 +224,15 @@ export default function AdminBillsDashboardPage() {
                   <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
                   <span>Refresh</span>
                 </button>
+
+                <Link
+                  id="return-bill-btn"
+                  href="/admin/returnBills/dashboard"
+                  className="btn-base btn-secondary px-4 py-2 rounded-lg layout-flex-start gap-2 shadow-xs font-medium"
+                >
+                  <Undo2 className="w-4 h-4 text-primary" />
+                  <span>Return Bill</span>
+                </Link>
 
                 <Link
                   id="create-new-bill-btn"

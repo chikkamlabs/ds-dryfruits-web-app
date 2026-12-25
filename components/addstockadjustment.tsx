@@ -159,7 +159,7 @@ export default function AddStockAdjustment({
     <div id="add-stock-adjustment-modal" className="modal-backdrop z-50">
       <div
         id="add-stock-adjustment-dialog"
-        className="modal-container max-w-5xl w-full max-h-[90vh] flex flex-col"
+        className="modal-container modal-container-wide flex flex-col"
       >
         {/* Header */}
         <div className="modal-header layout-flex-between shrink-0">

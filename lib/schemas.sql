@@ -87,6 +87,26 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'make_products_status') THEN
         CREATE TYPE public.make_products_status AS ENUM ('pending', 'completed');
     END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'return_bill_status') THEN
+        CREATE TYPE public.return_bill_status AS ENUM ('draft', 'completed');
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'return_item_status') THEN
+        CREATE TYPE public.return_item_status AS ENUM ('saleable', 'damage', 'repair');
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'exchange_who_pays') THEN
+        CREATE TYPE public.exchange_who_pays AS ENUM ('customer', 'store');
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'exchange_status') THEN
+        CREATE TYPE public.exchange_status AS ENUM ('draft', 'completed');
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'attendance_status') THEN
+        CREATE TYPE public.attendance_status AS ENUM ('present', 'halfday', 'absent');
+    END IF;
 END $$;
 
 -- ----------------------------------------------------------------------------
@@ -410,6 +430,64 @@ CREATE TABLE IF NOT EXISTS public.to_make_products (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Table 21: return_bills
+-- Customer bill returns linked to original bills.
+CREATE TABLE IF NOT EXISTS public.return_bills (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    o_bill_id UUID NOT NULL REFERENCES public.bills(id) ON DELETE RESTRICT,
+    amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (amount >= 0),
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    notes TEXT,
+    status public.return_bill_status NOT NULL DEFAULT 'draft',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 22: return_items
+-- Returned line items associated with a return_bills record.
+CREATE TABLE IF NOT EXISTS public.return_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    return_id UUID NOT NULL REFERENCES public.return_bills(id) ON DELETE CASCADE,
+    o_bill_item_id UUID NOT NULL REFERENCES public.bill_items(id) ON DELETE RESTRICT,
+    qty NUMERIC(12, 3) NOT NULL CHECK (qty > 0),
+    amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (amount >= 0),
+    row_total NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (row_total >= 0),
+    item_status public.return_item_status NOT NULL DEFAULT 'saleable',
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 23: exchanges
+-- Exchanges linking an original bill, a return bill, and a new replacement bill.
+CREATE TABLE IF NOT EXISTS public.exchanges (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    o_bill_id UUID NOT NULL REFERENCES public.bills(id) ON DELETE RESTRICT,
+    return_id UUID NOT NULL REFERENCES public.return_bills(id) ON DELETE RESTRICT,
+    n_bill_id UUID REFERENCES public.bills(id) ON DELETE RESTRICT,
+    n_bill_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (n_bill_amount >= 0),
+    return_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (return_amount >= 0),
+    payable_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (payable_amount >= 0),
+    who_pays public.exchange_who_pays NOT NULL,
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    notes TEXT,
+    status public.exchange_status NOT NULL DEFAULT 'draft',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Table 24: staff_attendences
+-- Daily staff attendance tracking.
+CREATE TABLE IF NOT EXISTS public.staff_attendences (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id UUID NOT NULL REFERENCES public.staffs(id) ON DELETE RESTRICT,
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    attendance_status public.attendance_status NOT NULL,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- ----------------------------------------------------------------------------
 -- 6. ATTACH REUSABLE UPDATED_AT TRIGGERS
 -- ----------------------------------------------------------------------------
@@ -516,6 +594,26 @@ CREATE TRIGGER set_from_make_products_updated_at
 DROP TRIGGER IF EXISTS set_to_make_products_updated_at ON public.to_make_products;
 CREATE TRIGGER set_to_make_products_updated_at
     BEFORE UPDATE ON public.to_make_products
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_return_bills_updated_at ON public.return_bills;
+CREATE TRIGGER set_return_bills_updated_at
+    BEFORE UPDATE ON public.return_bills
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_return_items_updated_at ON public.return_items;
+CREATE TRIGGER set_return_items_updated_at
+    BEFORE UPDATE ON public.return_items
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_exchanges_updated_at ON public.exchanges;
+CREATE TRIGGER set_exchanges_updated_at
+    BEFORE UPDATE ON public.exchanges
+    FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+DROP TRIGGER IF EXISTS set_staff_attendences_updated_at ON public.staff_attendences;
+CREATE TRIGGER set_staff_attendences_updated_at
+    BEFORE UPDATE ON public.staff_attendences
     FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 
 -- ----------------------------------------------------------------------------
@@ -1042,6 +1140,10 @@ ALTER TABLE public.transfer_inv ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.make_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.from_make_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.to_make_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.return_bills ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.return_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.exchanges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff_attendences ENABLE ROW LEVEL SECURITY;
 
 -- ----------------------------------------------------------------------------
 -- 11. RLS POLICIES
@@ -1523,6 +1625,42 @@ CREATE POLICY "to_make_products_admin_all_policy"
     USING (public.is_admin())
     WITH CHECK (public.is_admin());
 
+-- 11.22 RETURN_BILLS POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "return_bills_admin_all_policy" ON public.return_bills;
+CREATE POLICY "return_bills_admin_all_policy"
+    ON public.return_bills
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+-- 11.23 RETURN_ITEMS POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "return_items_admin_all_policy" ON public.return_items;
+CREATE POLICY "return_items_admin_all_policy"
+    ON public.return_items
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+-- 11.24 EXCHANGES POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "exchanges_admin_all_policy" ON public.exchanges;
+CREATE POLICY "exchanges_admin_all_policy"
+    ON public.exchanges
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+-- 11.25 STAFF_ATTENDENCES POLICIES (ADMIN FULL ACCESS)
+DROP POLICY IF EXISTS "staff_attendences_admin_all_policy" ON public.staff_attendences;
+CREATE POLICY "staff_attendences_admin_all_policy"
+    ON public.staff_attendences
+    FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
 -- ----------------------------------------------------------------------------
 -- 12. FOREIGN KEY INDEXES & QUERY OPTIMIZATION
 -- ----------------------------------------------------------------------------
@@ -1633,6 +1771,29 @@ CREATE INDEX IF NOT EXISTS idx_from_make_products_status ON public.from_make_pro
 CREATE INDEX IF NOT EXISTS idx_to_make_products_make_products_id ON public.to_make_products(make_products_id);
 CREATE INDEX IF NOT EXISTS idx_to_make_products_product_id ON public.to_make_products(product_id);
 CREATE INDEX IF NOT EXISTS idx_to_make_products_status ON public.to_make_products(status);
+
+-- Return bills indexes
+CREATE INDEX IF NOT EXISTS idx_return_bills_o_bill_id ON public.return_bills(o_bill_id);
+CREATE INDEX IF NOT EXISTS idx_return_bills_status ON public.return_bills(status);
+CREATE INDEX IF NOT EXISTS idx_return_bills_date ON public.return_bills(date DESC);
+CREATE INDEX IF NOT EXISTS idx_return_bills_created_at ON public.return_bills(created_at DESC);
+
+-- Return items indexes
+CREATE INDEX IF NOT EXISTS idx_return_items_return_id ON public.return_items(return_id);
+CREATE INDEX IF NOT EXISTS idx_return_items_o_bill_item_id ON public.return_items(o_bill_item_id);
+CREATE INDEX IF NOT EXISTS idx_return_items_item_status ON public.return_items(item_status);
+
+-- Exchanges indexes
+CREATE INDEX IF NOT EXISTS idx_exchanges_o_bill_id ON public.exchanges(o_bill_id);
+CREATE INDEX IF NOT EXISTS idx_exchanges_return_id ON public.exchanges(return_id);
+CREATE INDEX IF NOT EXISTS idx_exchanges_n_bill_id ON public.exchanges(n_bill_id);
+CREATE INDEX IF NOT EXISTS idx_exchanges_status ON public.exchanges(status);
+CREATE INDEX IF NOT EXISTS idx_exchanges_date ON public.exchanges(date DESC);
+
+-- Staff attendences indexes
+CREATE INDEX IF NOT EXISTS idx_staff_attendences_staff_id ON public.staff_attendences(staff_id);
+CREATE INDEX IF NOT EXISTS idx_staff_attendences_date ON public.staff_attendences(date DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_attendences_status ON public.staff_attendences(attendance_status);
 
 -- ============================================================================
 -- VERIFICATION QUERIES (RUN IN SUPABASE SQL EDITOR AFTER EXECUTION)

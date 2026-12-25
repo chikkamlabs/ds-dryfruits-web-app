@@ -333,7 +333,9 @@ function OpenMakeProductsContent() {
             <div
               key={row.rowId}
               id={`open-${sectionKey}-row-${idx}`}
-              className="card-base p-4 bg-surface-subtle space-y-3"
+              className={`card-base card-overflow-visible p-4 bg-surface-subtle space-y-3 relative ${
+                isDropdownOpen ? 'z-20' : 'z-0'
+              }`}
             >
               <div className="layout-flex-between flex-wrap gap-2">
                 <div className="layout-flex-start gap-2">
@@ -414,7 +416,7 @@ function OpenMakeProductsContent() {
                   </div>
 
                   {isDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-border rounded-lg shadow-lg max-h-56 overflow-y-auto z-30">
+                    <div className="dropdown-panel absolute left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto z-50">
                       {filteredProducts.length === 0 ? (
                         <div className="px-3 py-2.5 text-small text-text-muted">
                           No matching products found
@@ -774,7 +776,7 @@ function OpenMakeProductsContent() {
                 </div>
 
                 {/* Section 2: From Products */}
-                <div className="card-base p-5 space-y-4">
+                <div className="card-base card-overflow-visible p-5 space-y-4 relative z-20">
                   <div className="layout-flex-between flex-wrap gap-3 border-b border-border pb-3">
                     <div className="layout-flex-start gap-2">
                       <ArrowUpRight className="w-5 h-5 text-danger" />
@@ -805,7 +807,7 @@ function OpenMakeProductsContent() {
                 </div>
 
                 {/* Section 3: To Products */}
-                <div className="card-base p-5 space-y-4">
+                <div className="card-base card-overflow-visible p-5 space-y-4 relative z-10">
                   <div className="layout-flex-between flex-wrap gap-3 border-b border-border pb-3">
                     <div className="layout-flex-start gap-2">
                       <ArrowDownLeft className="w-5 h-5 text-success" />
